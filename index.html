@@ -62,6 +62,16 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 .person{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
 @media(max-width:700px){.person{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:left;width:6.5em;margin-left:-7em;color:var(--mute)}}
+#scan{position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:grid;grid-template-rows:auto 1fr auto}
+#scan[hidden]{display:none}
+#scan header{background:none;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+#scan .vw{position:relative;overflow:hidden;min-height:0}
+#scan video{width:100%;height:100%;object-fit:cover}
+#scan .frame{position:absolute;left:6%;right:6%;top:32%;bottom:32%;border:3px solid var(--acc);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+#scan footer{padding:14px 16px;display:grid;gap:10px}
+#scan p{margin:0;text-align:center}
+.scanbox{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px}
+.scanbox b{display:block}.warn{color:var(--bad);font-weight:600}
 </style>
 </head>
 <body>
@@ -141,7 +151,58 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 <p class="small" id="msg" style="margin:28px 0"></p>
 </main>
 
+<div id="scan" hidden role="dialog" aria-label="Scan barcode">
+<header><b id="scanT">Scan</b><button class="alt" style="color:#fff" id="scanX" type="button">Close</button></header>
+<div class="vw"><video id="vid" playsinline muted autoplay></video><div class="frame"></div></div>
+<footer><p id="scanS">Hold the barcode inside the orange box.</p>
+<label class="wa" style="justify-content:center;cursor:pointer">Take a photo instead<input id="snap" type="file" accept="image/*" capture="environment" hidden></label></footer>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script>
+/* South African driver's licence + vehicle licence disc barcode parsing.
+   Licence format and public keys follow the open-source "sadl" decoder. */
+const SADOC=(()=>{
+const PK={
+ v1_128:'MIGXAoGBAP7S4cJ+M2MxbncxenpSxUmBOVGGvkl0dgxyUY1j4FRKSNCIszLFsMNwx2XWXZg8H53gpCsxDMwHrncL0rYdak3M6sdXaJvcv2CEePrzEvYIfMSWw3Ys9cRlHK7No0mfrn7bfrQOPhjrMEFw6R7VsVaqzm9DLW7KbMNYUd6MZ49nAhEAu3l//ex/nkLJ1vebE3BZ2w==',
+ v1_74:'MGACSwD/POxrX0Djw2YUUbn8+u866wbcIynA5vTczJJ5cmcWzhW74F7tLFcRvPj1tsj3J221xDv6owQNwBqxS5xNFvccDOXqlT8MdUxrFwIRANsFuoItmswz+rfY9Cf5zmU=',
+ v2_128:'MIGWAoGBAMqfGO9sPz+kxaRh/qVKsZQGul7NdG1gonSS3KPXTjtcHTFfexA4MkGAmwKeu9XeTRFgMMxX99WmyaFvNzuxSlCFI/foCkx0TZCFZjpKFHLXryxWrkG1Bl9++gKTvTJ4rWk1RvnxYhm3n/Rxo2NoJM/822Oo7YBZ5rmk8NuJU4HLAhAYcJLaZFTOsYU+aRX4RmoF',
+ v2_74:'MF8CSwC0BKDfEdHKz/GhoEjU1XP5U6YsWD10klknVhpteh4rFAQlJq9wtVBUc5DqbsdI0w/bga20kODDahmGtASy9fae9dobZj5ZUJEw5wIQMJz+2XGf4qXiDJu0R2U4Kw=='};
+function key(b64){const d=Uint8Array.from(atob(b64),c=>c.charCodeAt(0));let p=0;
+  const len=()=>{let l=d[p++];if(l&0x80){const n=l&0x7f;l=0;for(let i=0;i<n;i++)l=l*256+d[p++]}return l};
+  const int=()=>{p++;const l=len();let v=0n;for(let i=0;i<l;i++)v=v*256n+BigInt(d[p++]);return v};
+  p=1;len();return{n:int(),e:int()}}
+function modpow(b,e,m){let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m}return r}
+function rsa(block,k,size){let x=0n;for(const v of block)x=x*256n+BigInt(v);let y=modpow(x,k.e,k.n);
+  const out=new Uint8Array(size);for(let i=size-1;i>=0;i--){out[i]=Number(y&255n);y>>=8n}return out}
+function decrypt(data){
+  const v2=data[0]===1&&data[1]===0x9b&&data[2]===9&&data[3]===0x45;
+  const k128=key(v2?PK.v2_128:PK.v1_128),k74=key(v2?PK.v2_74:PK.v1_74);
+  const all=new Uint8Array(714);let s=6;
+  for(let i=0;i<5;i++){all.set(rsa(data.subarray(s,s+128),k128,128),i*128);s+=128}
+  all.set(rsa(data.subarray(s,s+74),k74,74),640);return all}
+function parse(data){
+  let i=0;for(let j=0;j<data.length;j++)if(data[j]===0x82){i=j;break}
+  const strs=(n)=>{const out=[];let k=0;while(k<n){let v='';for(;;){const c=data[i++];if(c===0xe0)break;if(c===0xe1){if(v)k++;break}v+=String.fromCharCode(c)}k++;if(v)out.push(v)}return out};
+  const str=()=>{let v='',d;for(;;){const c=data[i++];if(c===0xe0||c===0xe1){d=c;break}v+=String.fromCharCode(c)}return[v,d]};
+  i+=2;const codes=strs(4);const[surname]=str();let[initials,dl]=str();let prdp='';if(dl===0xe0)[prdp,dl]=str();
+  str();str();strs(4);const[licenceNo]=str();let id='';for(let k=0;k<13;k++)id+=String.fromCharCode(data[i++]);
+  i++;const q=[];for(;;){const c=data[i++];if(c===0x57)break;q.push(c>>4,c&15)}
+  const date=()=>{const m=q.shift();if(m===10)return'';const r=[m,q.shift(),q.shift(),q.shift()].join('')+'-'+q.shift()+q.shift()+'-'+q.shift()+q.shift();return r};
+  for(let k=0;k<4;k++)date();q.shift();q.shift();date();q.shift();q.shift();date();const issued=date(),expiry=date();
+  return{kind:'licence',surname,initials,name:(initials+' '+surname).trim(),id,licenceNo,codes,issued,expiry}}
+function licence(bytes){if(bytes.length!==720)throw new Error('Not a licence barcode');return parse(decrypt(bytes))}
+function disc(text){const f=text.split('%');if(!/MVL1CC/.test(text))throw new Error('Not a licence disc');
+  const clean=s=>(s||'').split('/')[0].trim();const d=(text.match(/\d{4}-\d{2}-\d{2}/g)||[]).pop()||'';
+  if(f.length>=15)return{kind:'disc',plate:f[6].trim(),make:f[9].trim(),model:f[10].trim(),colour:clean(f[11]),desc:clean(f[8]),expiry:/^\d{4}-\d{2}-\d{2}$/.test(f[14])?f[14]:d};
+  return{kind:'disc',plate:'',make:'',model:'',colour:'',desc:'',expiry:d}}
+/* zxing returns PDF417 byte data as a windows-1252 string; turn it back into bytes */
+const inv=new Map();{const td=new TextDecoder('windows-1252');for(let b=0;b<256;b++)inv.set(td.decode(new Uint8Array([b])),b)}
+function fromText(t){const a=[...t];if(/MVL1CC/.test(t))return disc(t);
+  const b=Uint8Array.from(a,c=>inv.has(c)?inv.get(c):63);if(b.length===720&&b[0]===1&&b[3]===0x45)return licence(b);
+  throw new Error('This is not a licence or licence disc barcode')}
+return{fromText,licence,disc,decrypt,parse}})();
+</script>
 <script>
 {
 /* ====== SETTINGS: fill these in (see README) ====== */
@@ -202,12 +263,12 @@ sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')start()}
 start();
 
 /* ---------- Gate ---------- */
-let code='',current=null;
+let code='',current=null,scanned={};
 $('#keys').innerHTML=['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k=>`<button type="button" data-k="${k}">${k}</button>`).join('');
 const draw=()=>{$('#disp').textContent=(code+'------').slice(0,6)};
 function key(k){if(k==='C')code='';else if(k==='⌫')code=code.slice(0,-1);else if(code.length<6)code+=k;draw()}
 $('#keys').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)key(b.dataset.k)});
-addEventListener('keydown',e=>{if($('[data-v=gate]').hidden||e.target.matches('input'))return;
+addEventListener('keydown',e=>{if($('[data-v=gate]').hidden||!$('#scan').hidden||e.target.matches('input'))return;
   if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('⌫');else if(e.key==='Enter')check()});
 $('#chk').addEventListener('click',()=>check());
 function result(kind,head,body){const o=$('#out');o.className='result '+kind;o.innerHTML=`<div class="verdict">${esc(head)}</div>${body}`}
@@ -215,13 +276,54 @@ const info=p=>`<div class="dest">${esc(p.house)}</div><dl><dt>Visitor</dt><dd>${
 async function check(){
   if(code.length!==6)return result('bad','Enter 6 digits','<p>Gate codes are six digits long.</p>');
   const c=code;code='';draw();$('#chk').disabled=true;
-  const {data,error}=await sb.rpc('check_code',{p_code:c});$('#chk').disabled=false;current=null;
+  const {data,error}=await sb.rpc('check_code',{p_code:c});$('#chk').disabled=false;current=null;scanned={};
   if(error)return result('bad','Could not check','<p>No connection or not allowed. Use the paper register and try again.</p><p class="small">'+esc(error.message)+'</p>');
   if(!data.pass)return result('bad',data.status,`<p>${esc(data.reason)}</p><p class="small">Code entered: ${esc(c)}</p>`);
   if(!data.ok)return result('bad',data.status,info(data.pass));
-  current=data.pass;
-  result('ok','Code valid',info(data.pass)+`<div class="btns"><button class="ok" data-act="in">Let in</button><button class="alt" data-act="away">Turn away</button></div>`);
+  current=data.pass;showValid();
 }
+const today=()=>dstr(new Date());
+const plateKey=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function scanHtml(){const d=scanned.driver,v=scanned.vehicle,p=current;let h='';
+  if(d)h+=`<div class="scanbox"><span class="small">Driver's licence</span><b>${esc(d.name)}</b>ID ${esc(d.id)} · valid until ${esc(d.expiry||'?')}${d.expiry&&d.expiry<today()?'<div class="warn">Licence has expired</div>':''}</div>`;
+  if(v)h+=`<div class="scanbox"><span class="small">Licence disc</span><b>${esc(v.plate)}</b>${esc([v.colour,v.make,v.model].filter(Boolean).join(' '))} · disc expires ${esc(v.expiry||'?')}${v.expiry&&v.expiry<today()?'<div class="warn">Licence disc has expired</div>':''}${p&&p.vehicle&&v.plate&&plateKey(p.vehicle)!==plateKey(v.plate)?`<div class="warn">Plate differs from the pass (${esc(p.vehicle)})</div>`:''}</div>`;
+  return h}
+function showValid(){const p=current;const car=!!p.vehicle;
+  result('ok','Code valid',info(p)+scanHtml()+(car&&!(scanned.driver&&scanned.vehicle)?'<p class="small">Visitor is driving: scan the driver\'s licence and the licence disc.</p>':'')+
+   `<div class="btns"><button class="alt" data-act="scan" data-k="licence">${scanned.driver?'Rescan':'Scan'} licence</button><button class="alt" data-act="scan" data-k="disc">${scanned.vehicle?'Rescan':'Scan'} disc</button></div><div class="btns" style="margin-top:10px"><button class="ok" data-act="in">Let in</button><button class="alt" data-act="away">Turn away</button></div>`)}
+
+/* ---------- Barcode scanner ---------- */
+let ZXP=null,stream=null,loop=null,scanFor='';
+function loadZX(){return ZXP||(ZXP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js';s.onload=()=>res(window.ZXing);s.onerror=()=>{ZXP=null;rej(new Error('Could not load the scanner. Check the internet connection.'))};document.head.appendChild(s)}))}
+function decodeCanvas(Z,cv){const w=cv.width,h=cv.height,px=cv.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data,lum=new Uint8ClampedArray(w*h);
+  for(let i=0,j=0;i<lum.length;i++,j+=4)lum[i]=(px[j]*77+px[j+1]*150+px[j+2]*29)>>8;
+  const bmp=new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(lum,w,h)));
+  return new Z.PDF417Reader().decode(bmp,new Map([[Z.DecodeHintType.TRY_HARDER,true]])).getText()}
+function gotText(t){let r;try{r=SADOC.fromText(t)}catch(e){$('#scanS').textContent=e.message+'. Try again.';return false}
+  if(r.kind==='licence')scanned.driver={name:r.name,id:r.id,licenceNo:r.licenceNo,codes:r.codes,expiry:r.expiry};
+  else scanned.vehicle={plate:r.plate,make:r.make,model:r.model,colour:r.colour,desc:r.desc,expiry:r.expiry};
+  closeScan();if(current)showValid();return true}
+async function openScan(kind){scanFor=kind;$('#scanT').textContent=kind==='licence'?"Scan driver's licence (back)":'Scan licence disc';
+  $('#scanS').textContent='Starting camera…';$('#scan').hidden=false;
+  let Z;try{Z=await loadZX()}catch(e){$('#scanS').textContent=e.message;return}
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}},audio:false})}
+  catch(e){$('#scanS').textContent='No camera access. Allow the camera, or use "Take a photo instead".';return}
+  const v=$('#vid');v.srcObject=stream;try{await v.play()}catch(e){}
+  $('#scanS').textContent='Hold the barcode inside the orange box. Keep it flat and well lit.';
+  const cv=document.createElement('canvas');let busy=false;
+  loop=setInterval(()=>{if(busy||!v.videoWidth)return;busy=true;
+    const sc=Math.min(1,1600/v.videoWidth);cv.width=Math.round(v.videoWidth*sc);cv.height=Math.round(v.videoHeight*sc);
+    cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height);
+    try{gotText(decodeCanvas(Z,cv))}catch(e){}busy=false},350)}
+function closeScan(){clearInterval(loop);loop=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}$('#vid').srcObject=null;$('#scan').hidden=true}
+$('#scanX').addEventListener('click',closeScan);
+$('#snap').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('#scanS').textContent='Reading photo…';
+  let Z;try{Z=await loadZX()}catch(er){$('#scanS').textContent=er.message;return}
+  const img=new Image();img.onload=()=>{URL.revokeObjectURL(img.src);const cv=document.createElement('canvas');
+    for(const max of [2000,1400,2600]){const sc=Math.min(1,max/Math.max(img.width,img.height));cv.width=Math.round(img.width*sc);cv.height=Math.round(img.height*sc);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);try{if(gotText(decodeCanvas(Z,cv)))return}catch(er){}}
+    $('#scanS').textContent='No barcode found in the photo. Get closer, keep it sharp and try again.'};
+  img.src=URL.createObjectURL(f)});
 async function loadOnsite(){if(!me||!['guard','admin'].includes(me.role))return;
   const {data,error}=await sb.from('passes').select('id,visitor,vehicle,house,in_at').eq('inside',true).order('in_at',{ascending:false});
   if(error)return msg(error.message);
@@ -257,7 +359,7 @@ const lbl={in:'Let in',out:'Signed out',denied:'Refused'};let logRows=[];
 async function loadLog(){const {data,error}=await sb.from('gate_log').select('*').order('at',{ascending:false}).limit(300);if(error)return msg(error.message);logRows=data;renderLog()}
 function renderLog(){const q=$('#q').value.trim().toLowerCase();
   const r=logRows.filter(v=>!q||[v.visitor,v.house,v.vehicle,v.code].join(' ').toLowerCase().includes(q));
-  $('#logb').innerHTML=r.length?r.map(v=>`<tr><td data-l="Time">${esc(fmt(v.at))}</td><td data-l="Event"><span class="chip ${v.kind==='in'?'on':v.kind==='denied'?'no':''}">${esc(lbl[v.kind]||v.kind)}</span>${v.reason?' <span class="small">'+esc(v.reason)+'</span>':''}</td><td data-l="Visitor">${esc(v.visitor||'—')}${v.vehicle?'<br><span class="small">'+esc(v.vehicle)+'</span>':''}</td><td data-l="Going to">${esc(v.house||'—')}</td><td data-l="Code">${esc(v.code)}</td></tr>`).join(''):'<tr><td colspan="5" class="small">Nothing logged yet.</td></tr>'}
+  $('#logb').innerHTML=r.length?r.map(v=>`<tr><td data-l="Time">${esc(fmt(v.at))}</td><td data-l="Event"><span class="chip ${v.kind==='in'?'on':v.kind==='denied'?'no':''}">${esc(lbl[v.kind]||v.kind)}</span>${v.reason?' <span class="small">'+esc(v.reason)+'</span>':''}</td><td data-l="Visitor">${esc(v.visitor||'—')}${v.vehicle?'<br><span class="small">'+esc(v.vehicle)+'</span>':''}${v.scan&&v.scan.driver?'<br><span class="small">Driver: '+esc(v.scan.driver.name)+' · ID '+esc(v.scan.driver.id)+'</span>':''}${v.scan&&v.scan.vehicle?'<br><span class="small">'+esc([v.scan.vehicle.colour,v.scan.vehicle.make,v.scan.vehicle.model].filter(Boolean).join(' '))+' · disc '+esc(v.scan.vehicle.expiry)+'</span>':''}</td><td data-l="Going to">${esc(v.house||'—')}</td><td data-l="Code">${esc(v.code)}</td></tr>`).join(''):'<tr><td colspan="5" class="small">Nothing logged yet.</td></tr>'}
 $('#q').addEventListener('input',renderLog);
 
 /* ---------- People (admin) ---------- */
@@ -271,7 +373,8 @@ $('#pq').addEventListener('input',renderPeople);
 
 /* ---------- Buttons ---------- */
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;b.disabled=true;let r;
-  if(a==='in'&&current){const p=current;current=null;r=await sb.rpc('admit',{p_id:p.id});
+  if(a==='scan'){b.disabled=false;openScan(b.dataset.k);return}
+  if(a==='in'&&current){const p=current;current=null;const sc=(scanned.driver||scanned.vehicle)?scanned:null;scanned={};r=await sb.rpc('admit',{p_id:p.id,p_scan:sc});
     if(r.error)result('bad','Not let in','<p>'+esc(r.error.message)+'</p>');else result('ok','Let in',`<p><b>${esc(p.visitor)}</b> is on the way to <b>${esc(p.house)}</b>.</p>`);loadOnsite()}
   else if(a==='away'&&current){const p=current;current=null;r=await sb.rpc('turn_away',{p_id:p.id});result('bad','Turned away',r.error?'<p>'+esc(r.error.message)+'</p>':'<p>Logged.</p>')}
   else if(a==='out'){r=await sb.rpc('sign_out',{p_id:b.dataset.id});if(r.error)msg(r.error.message);loadOnsite()}
