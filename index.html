@@ -59,7 +59,10 @@ form{display:grid;gap:12px;max-width:640px}label{display:grid;gap:4px;font-weigh
 table{width:100%;border-collapse:collapse;background:var(--panel)}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600}
 .search{max-width:360px;margin-bottom:12px}
-.person{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px}
+.astreets{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 16px;font-weight:400;font-size:14px}.astreets label{display:flex;gap:6px;align-items:center;font-weight:400}.astreets input{width:20px;min-height:20px}
+.chiprow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 12px}.chiprow .chip{display:inline-flex;gap:6px;align-items:center;padding:4px 10px}.chiprow button{min-height:28px;padding:0 8px;background:transparent;color:var(--ink);border:0}
+.person{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
 @media(max-width:700px){.person{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:left;width:6.5em;margin-left:-7em;color:var(--mute)}}
 #scan{position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:grid;grid-template-rows:auto 1fr auto}
@@ -89,7 +92,7 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 <h3 id="authT">Sign in</h3>
 <form id="af">
 <label id="lname" hidden>Full name<input id="aname" autocomplete="name"></label>
-<label id="lhouse" hidden>Your address in the estate<input id="ahouse" placeholder="e.g. 214 Acacia Close"></label>
+<div id="lhouse" class="row2" hidden><label>House number<input id="ahno" inputmode="numeric" maxlength="10"></label><label>Street<select id="astreet"><option value="">Choose your street</option></select></label></div>
 <label>Email<input id="aemail" type="email" required autocomplete="email"></label>
 <label>Password<input id="apw" type="password" required minlength="8" autocomplete="current-password"></label>
 <p class="err" id="aerr"></p>
@@ -146,6 +149,8 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 <section data-v="people" hidden>
 <h3>People</h3>
 <p class="small">Approve new sign-ups after checking their address. Set guards' role to Guard. Disabled accounts can't sign in to anything. Only the master admin can add or remove admins.</p>
+<p class="small" id="scope"></p>
+<div id="streetsbox"></div>
 <input id="pq" class="search" type="search" placeholder="Search name or address">
 <div id="plist"></div>
 </section>
@@ -235,14 +240,20 @@ function show(){if(!views.length)return;let v=location.hash.slice(1);if(!views.i
   if(v==='log')loadLog();if(v==='people')loadPeople();if(v==='gate')loadOnsite();if(v==='resident')loadMine()}
 addEventListener('hashchange',show);
 
+/* ---------- Streets ---------- */
+let streets=[];
+async function loadStreets(){const {data,error}=await sb.from('streets').select('name').order('name');if(error)return;streets=data.map(x=>x.name);
+  const sel=$('#astreet'),cur=sel.value;sel.innerHTML='<option value="">Choose your street</option>'+streets.map(n=>`<option ${n===cur?'selected':''}>${esc(n)}</option>`).join('');
+  if(!streets.length)$('#aerr').textContent='The estate office has not added street names yet. Please try again later.'}
+
 /* ---------- Auth ---------- */
 let signup=false;
-$('#aswitch').addEventListener('click',()=>{signup=!signup;$('#lname').hidden=$('#lhouse').hidden=!signup;$('#aname').required=$('#ahouse').required=signup;
+$('#aswitch').addEventListener('click',()=>{signup=!signup;$('#lname').hidden=$('#lhouse').hidden=!signup;$('#aname').required=$('#ahno').required=$('#astreet').required=signup;if(signup)loadStreets();
   $('#authT').textContent=$('#abtn').textContent=signup?'Create account':'Sign in';$('#aswitch').textContent=signup?'Already have an account? Sign in':'New here? Create an account';
   $('#apw').autocomplete=signup?'new-password':'current-password'});
 $('#af').addEventListener('submit',async e=>{e.preventDefault();$('#aerr').textContent='';$('#abtn').disabled=true;
   const email=$('#aemail').value.trim(),password=$('#apw').value;
-  const r=signup?await sb.auth.signUp({email,password,options:{data:{full_name:$('#aname').value.trim(),house:$('#ahouse').value.trim()}}})
+  const r=signup?await sb.auth.signUp({email,password,options:{data:{full_name:$('#aname').value.trim(),house_no:$('#ahno').value.trim(),street:$('#astreet').value}}})
                 :await sb.auth.signInWithPassword({email,password});
   $('#abtn').disabled=false;
   if(r.error)return $('#aerr').textContent=r.error.message;
@@ -375,7 +386,6 @@ async function loadMine(){if(!me)return;
   const {data,error}=await sb.from('passes').select('*').eq('resident_id',me.id).order('created_at',{ascending:false}).limit(40);
   if(error)return msg(error.message);
   mineRows=data;$('#mine').innerHTML=data.length?data.map(p=>{const [t,c]=state(p);return `<div class="card"><div><b>${esc(p.code)}</b> · ${esc(p.visitor)} <span class="chip ${c}">${t}</span><br><span class="small">${esc(fmt(p.valid_from))} – ${esc(fmt(p.valid_to))}${p.vehicle?' · '+esc(p.vehicle):''}</span></div>${['Active','Upcoming'].includes(t)?`<div class="btns"><button class="ok" data-act="reshare" data-id="${esc(p.id)}">Share</button><button class="alt" data-act="cancel" data-id="${esc(p.id)}">Cancel</button></div>`:''}</div>`}).join(''):'<p class="small">No passes yet.</p>'}
-
 /* ---------- Log ---------- */
 const lbl={in:'Let in',out:'Signed out',denied:'Refused'};let logRows=[];
 async function loadLog(){const {data,error}=await sb.from('gate_log').select('*').order('at',{ascending:false}).limit(300);if(error)return msg(error.message);logRows=data;renderLog()}
@@ -386,12 +396,16 @@ $('#q').addEventListener('input',renderLog);
 
 /* ---------- People (admin) ---------- */
 let people=[];
-async function loadPeople(){const {data,error}=await sb.from('profiles').select('*').order('created_at',{ascending:false});if(error)return msg(error.message);people=data;renderPeople()}
+async function loadPeople(){await loadStreets();const {data,error}=await sb.from('profiles').select('*').order('created_at',{ascending:false});if(error)return msg(error.message);people=data;renderStreets();renderPeople()}
+function renderStreets(){const mine=me.admin_streets||[];
+  $('#scope').textContent=me.is_master?'You see every household. Street admins see only the streets you allocate to them.':(mine.length?'You approve households on: '+mine.join(', ')+'.':'No streets have been allocated to you yet. Ask the master admin.');
+  $('#streetsbox').innerHTML=me.is_master?`<b>Streets</b><div class="chiprow">${streets.map(n=>`<span class="chip">${esc(n)}<button data-act="delstreet" data-n="${esc(n)}" aria-label="Remove ${esc(n)}">×</button></span>`).join('')||'<span class="small">No streets yet. Add the estate\'s street names so residents can pick theirs when they sign up.</span>'}</div><div class="btns" style="margin-bottom:16px"><input id="newstreet" placeholder="e.g. Protea Street" maxlength="60" style="max-width:260px"><button data-act="addstreet">Add street</button></div>`:''}
 const roles=['pending','resident','guard','admin','disabled'];
 function renderPeople(){const q=$('#pq').value.trim().toLowerCase();
   const r=people.filter(p=>!q||(p.full_name+' '+(p.house||'')).toLowerCase().includes(q)).sort((a,b)=>(a.role==='pending')===(b.role==='pending')?0:a.role==='pending'?-1:1);
   $('#plist').innerHTML=r.map(p=>{const lock=p.is_master?!me.is_master:(p.role==='admin'&&!me.is_master),dis=lock?' disabled':'',opts=roles.filter(x=>me.is_master||x!=='admin'||x===p.role);
-    return `<div class="person" data-id="${esc(p.id)}"><label>Name<input data-f="full_name" value="${esc(p.full_name)}"${dis}></label><label>Address<input data-f="house" value="${esc(p.house||'')}"${dis}></label><label>Role${p.is_master?'<input value="master admin" disabled>':`<select data-f="role"${dis}>${opts.map(x=>`<option ${x===p.role?'selected':''}>${x}</option>`).join('')}</select>`}</label><button data-act="save"${dis}>Save</button></div>`}).join('')||'<p class="small">Nobody yet.</p>'}
+    const sts=me.is_master?streets:(me.admin_streets||[]),stOpts=['',...sts.includes(p.street)||!p.street?sts:[p.street,...sts]];
+    return `<div class="person" data-id="${esc(p.id)}"><label>Name<input data-f="full_name" value="${esc(p.full_name)}"${dis}></label><label>Address<input data-f="house" value="${esc(p.house||'')}"${dis}></label><label>Street<select data-f="street"${dis}>${stOpts.map(n=>`<option value="${esc(n)}" ${n===(p.street||'')?'selected':''}>${n?esc(n):'(none)'}</option>`).join('')}</select></label><label>Role${p.is_master?'<input value="master admin" disabled>':`<select data-f="role"${dis}>${opts.map(x=>`<option ${x===p.role?'selected':''}>${x}</option>`).join('')}</select>`}</label><button data-act="save"${dis}>Save</button>${me.is_master&&p.role==='admin'&&!p.is_master?`<div class="astreets"><span>Approves households on:</span>${streets.map(n=>`<label><input type="checkbox" data-st="${esc(n)}" ${(p.admin_streets||[]).includes(n)?'checked':''}>${esc(n)}</label>`).join('')||'<span class="small">Add streets first.</span>'}</div>`:''}</div>`}).join('')||'<p class="small">Nobody on your streets yet.</p>'}
 $('#pq').addEventListener('input',renderPeople);
 
 /* ---------- Buttons ---------- */
@@ -413,7 +427,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   else if(a==='copy'&&made){try{await navigator.clipboard.writeText(text(made));$('#cp').textContent='Copied.'}catch(er){$('#cp').textContent='Copy blocked. Select the message above instead.'}}
   else if(a==='share'&&made){if(navigator.share){try{await navigator.share({text:text(made)})}catch(er){}}else{try{await navigator.clipboard.writeText(text(made));$('#cp').textContent='This browser cannot share, so the message was copied instead.'}catch(er){}}}
   else if(a==='reshare'){const p=mineRows.find(x=>x.id===b.dataset.id);if(p){made=p;showMade()}}
+  else if(a==='addstreet'){const n=$('#newstreet').value.trim();if(n.length<2){b.disabled=false;return}r=await sb.from('streets').insert({name:n});if(r.error)msg(r.error.message);await loadPeople()}
+  else if(a==='delstreet'){r=await sb.from('streets').delete().eq('name',b.dataset.n);if(r.error)msg(r.error.code==='23503'?'That street still has households on it, so it cannot be removed.':r.error.message);await loadPeople()}
   else if(a==='save'){const row=b.closest('.person'),u={};for(const f of row.querySelectorAll('[data-f]'))u[f.dataset.f]=f.value.trim()||null;
+    const cb=row.querySelectorAll('[data-st]');if(cb.length)u.admin_streets=[...cb].filter(c=>c.checked).map(c=>c.dataset.st);
     if(!u.full_name)u.full_name='';r=await sb.from('profiles').update(u).eq('id',row.dataset.id);
     b.textContent=r.error?'Failed':'Saved';if(r.error)msg(r.error.message);setTimeout(()=>{b.textContent='Save'},1500)}
   b.disabled=false});
