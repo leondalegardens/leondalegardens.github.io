@@ -9,7 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f6f2,#0a1510);--ink:light-dark(#0f1f18,#e6efe8);--mute:light-dark(#566a60,#9fb3a8);--panel:light-dark(#fff,#12221a);--line:light-dark(#d5ded8,#223a2e);--g:#0f3d2e;--acc:#ff5a1f;--ok:#0f9d58;--bad:#d7263d}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.05;margin:0}h3{font-size:20px;margin:28px 0 10px}
 button,input,select{font:inherit}
@@ -238,7 +238,7 @@ function show(){if(!views.length)return;let v=location.hash.slice(1);if(!views.i
   for(const s of document.querySelectorAll('main>section'))s.hidden=s.dataset.v!==v;
   for(const a of document.querySelectorAll('nav a'))a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false');
   if(v==='log')loadLog();if(v==='people')loadPeople();if(v==='gate')loadOnsite();if(v==='resident')loadMine()}
-addEventListener('hashchange',show);
+addEventListener('hashchange',()=>{show();if(!me&&location.hash==='#register'&&!signup)$('#aswitch').click()});
 
 /* ---------- Streets ---------- */
 let streets=[];
@@ -257,7 +257,7 @@ $('#af').addEventListener('submit',async e=>{e.preventDefault();$('#aerr').textC
                 :await sb.auth.signInWithPassword({email,password});
   $('#abtn').disabled=false;
   if(r.error)return $('#aerr').textContent=r.error.message;
-  if(!r.data.session)$('#aerr').textContent='Account created. Ask the estate office to approve it, then sign in.';
+  if(signup){$('#aswitch').click();$('#apw').value='';$('#aerr').textContent='Account created. Sign in with your email and password once the estate office has approved it.'}
 });
 $('#so').addEventListener('click',()=>sb.auth.signOut());
 $('#recheck').addEventListener('click',()=>start());
