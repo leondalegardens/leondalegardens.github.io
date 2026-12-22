@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f3d2e">
+<title>Visitor gate pass</title>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f2,#0a1510);--ink:light-dark(#0f1f18,#e6efe8);--mute:light-dark(#566a60,#9fb3a8);--panel:light-dark(#fff,#12221a);--line:light-dark(#d5ded8,#223a2e);--g:#0f3d2e;--acc:#ff5a1f;--ok:#0f9d58;--bad:#d7263d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;margin:0}h3{font-size:20px;margin:28px 0 10px}
+button,input,select{font:inherit}
+input,select{font-size:16px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);min-height:44px}
+button{min-height:44px;padding:0 18px;border-radius:10px;border:0;background:var(--g);color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5}
+button.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}button.ok{background:var(--ok)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}.small{font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+header{background:var(--g);color:#fff;padding:20px 0 0}
+header h1{font-size:clamp(28px,6vw,42px);font-weight:800}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top button{background:transparent;border:1px solid #3b6e5b}
+#who{color:#cfe3d8;margin:6px 0 14px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{color:#cfe3d8;text-decoration:none;padding:12px 16px;border-radius:10px 10px 0 0;font-weight:600}
+nav a[aria-current=page]{background:var(--bg);color:var(--ink)}
+
+.gate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:20px;margin-top:20px}
+@media(max-width:760px){.gate{grid-template-columns:minmax(0,1fr)}}
+.pad{background:var(--g);color:#fff;border-radius:18px;padding:20px}
+#disp{display:block;font-size:clamp(40px,9vw,60px);font-weight:800;letter-spacing:.18em;text-align:center;background:#0a2a1f;border-radius:12px;padding:10px 0;font-variant-numeric:tabular-nums}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.keys button{min-height:62px;font-size:26px;background:#1d5a45}
+#chk{width:100%;min-height:56px;font-size:20px;background:var(--acc)}
+.result{border-radius:18px;padding:22px;background:var(--panel);border:1px solid var(--line);min-height:260px}
+.result.ok{border:3px solid var(--ok)}.result.bad{border:3px solid var(--bad)}
+.verdict{font-size:30px;font-weight:800;margin-bottom:12px}.ok .verdict{color:var(--ok)}.bad .verdict{color:var(--bad)}
+.dest{font-size:clamp(28px,5vw,40px);font-weight:800;line-height:1.1;margin:4px 0 14px}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;margin:0 0 18px}dt{color:var(--mute)}dd{margin:0;font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.card{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px}
+.chip{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:99px;background:var(--line)}
+.chip.on{background:var(--ok);color:#fff}.chip.no{background:var(--bad);color:#fff}
+
+form{display:grid;gap:12px;max-width:640px}label{display:grid;gap:4px;font-weight:600}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.chkl{display:flex;gap:10px;align-items:center;font-weight:400}.chkl input{width:22px;min-height:22px}
+#made{background:var(--g);color:#fff;border-radius:18px;padding:20px;margin:18px 0;max-width:640px}
+#made .code{font-size:56px;font-weight:800;letter-spacing:.16em}
+.err{color:var(--bad);font-weight:600;margin:0;min-height:1em}
+.auth{max-width:440px;margin:28px auto}
+.wa{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:10px;color:#fff;background:#1d5a45;text-decoration:none;font-weight:600}
+
+table{width:100%;border-collapse:collapse;background:var(--panel)}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mute);font-weight:600}
+.search{max-width:360px;margin-bottom:12px}
+.person{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:8px}
+@media(max-width:700px){.person{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:left;width:6.5em;margin-left:-7em;color:var(--mute)}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="top"><h1 id="estate">Visitor gate pass</h1><button id="so" hidden>Sign out</button></div>
+<p id="who">Residents make a code. Guards check it at the gate.</p>
+<nav id="nav"></nav>
+</div></header>
+
+<main class="wrap">
+
+<section data-v="login" hidden>
+<div class="auth">
+<h3 id="authT">Sign in</h3>
+<form id="af">
+<label id="lname" hidden>Full name<input id="aname" autocomplete="name"></label>
+<label id="lhouse" hidden>Your address in the estate<input id="ahouse" placeholder="e.g. 214 Acacia Close"></label>
+<label>Email<input id="aemail" type="email" required autocomplete="email"></label>
+<label>Password<input id="apw" type="password" required minlength="8" autocomplete="current-password"></label>
+<p class="err" id="aerr"></p>
+<button id="abtn">Sign in</button>
+</form>
+<p><button class="alt" id="aswitch" type="button">New here? Create an account</button></p>
+<p class="small">Forgot your password? Ask the estate office to reset it.</p>
+</div>
+</section>
+
+<section data-v="pending" hidden>
+<div class="auth">
+<h3>Waiting for approval</h3>
+<p>The estate office still needs to approve your account and confirm your address. You can make visitor codes once that's done.</p>
+<button id="recheck">Check again</button>
+</div>
+</section>
+
+<section data-v="gate" hidden>
+<div class="gate">
+<div class="pad">
+<output id="disp">------</output>
+<div class="keys" id="keys"></div>
+<button id="chk">Check code</button>
+</div>
+<div id="out" class="result"><div class="verdict" style="color:var(--mute)">Waiting for a code</div><p>Type the visitor's 6-digit code on the keypad, or with a keyboard, then tap Check code.</p></div>
+</div>
+<h3>On site now</h3>
+<div id="onsite"></div>
+</section>
+
+<section data-v="resident" hidden>
+<h3>New visitor code</h3>
+<form id="pf">
+<label>Visitor's name<input id="vis" required maxlength="80"></label>
+<label>Vehicle registration (optional)<input id="veh" autocapitalize="characters" maxlength="20" placeholder="Leave blank if on foot"></label>
+<div class="row3"><label>Date<input type="date" id="dt" required></label><label>From<input type="time" id="tf" required></label><label>Until<input type="time" id="tt" required></label></div>
+<label class="chkl"><input type="checkbox" id="multi"> Allow more than one entry in this time window</label>
+<p class="err" id="perr"></p>
+<button id="pbtn">Create code</button>
+</form>
+<div id="made" hidden></div>
+<h3>Your passes</h3>
+<div id="mine"></div>
+</section>
+
+<section data-v="log" hidden>
+<h3>Gate log</h3>
+<input id="q" class="search" type="search" placeholder="Search name, address, plate or code">
+<table class="stack"><thead><tr><th>Time</th><th>Event</th><th>Visitor</th><th>Going to</th><th>Code</th></tr></thead><tbody id="logb"></tbody></table>
+</section>
+
+<section data-v="people" hidden>
+<h3>People</h3>
+<p class="small">Approve new sign-ups after checking their address. Set guards' role to Guard. Disabled accounts can't sign in to anything.</p>
+<input id="pq" class="search" type="search" placeholder="Search name or address">
+<div id="plist"></div>
+</section>
+
+<p class="small" id="msg" style="margin:28px 0"></p>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script>
+{
+/* ====== SETTINGS: fill these in (see README) ====== */
+const SUPABASE_URL = 'https://swcpziwqqejobocckvbm.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_xJKjvaOYdPUyaNay-GW9hQ_PvEgK11j';
+const ESTATE_NAME = 'Visitor gate pass';
+/* ================================================== */
+
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const tstr=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const fmt=v=>{const d=new Date(v);return d.toLocaleDateString('en-ZA',{day:'numeric',month:'short'})+' '+tstr(d)};
+const msg=t=>{$('#msg').textContent=t||''};
+$('#estate').textContent=ESTATE_NAME;document.title=ESTATE_NAME;
+
+if(SUPABASE_URL.includes('YOUR-PROJECT')||!window.supabase){msg('Setup needed: put your Supabase URL and anon key in the SETTINGS lines of index.html.');throw new Error('not configured')}
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+let me=null,views=[];
+
+/* ---------- Routing ---------- */
+const TABS={gate:'Gate',resident:'My visitors',log:'Log',people:'People'};
+function setViews(v){views=v;$('#nav').innerHTML=v.filter(x=>TABS[x]).map(x=>`<a href="#${x}">${TABS[x]}</a>`).join('');show()}
+function show(){if(!views.length)return;let v=location.hash.slice(1);if(!views.includes(v))v=views[0];
+  for(const s of document.querySelectorAll('main>section'))s.hidden=s.dataset.v!==v;
+  for(const a of document.querySelectorAll('nav a'))a.setAttribute('aria-current',a.getAttribute('href')==='#'+v?'page':'false');
+  if(v==='log')loadLog();if(v==='people')loadPeople();if(v==='gate')loadOnsite();if(v==='resident')loadMine()}
+addEventListener('hashchange',show);
+
+/* ---------- Auth ---------- */
+let signup=false;
+$('#aswitch').addEventListener('click',()=>{signup=!signup;$('#lname').hidden=$('#lhouse').hidden=!signup;$('#aname').required=$('#ahouse').required=signup;
+  $('#authT').textContent=$('#abtn').textContent=signup?'Create account':'Sign in';$('#aswitch').textContent=signup?'Already have an account? Sign in':'New here? Create an account';
+  $('#apw').autocomplete=signup?'new-password':'current-password'});
+$('#af').addEventListener('submit',async e=>{e.preventDefault();$('#aerr').textContent='';$('#abtn').disabled=true;
+  const email=$('#aemail').value.trim(),password=$('#apw').value;
+  const r=signup?await sb.auth.signUp({email,password,options:{data:{full_name:$('#aname').value.trim(),house:$('#ahouse').value.trim()}}})
+                :await sb.auth.signInWithPassword({email,password});
+  $('#abtn').disabled=false;
+  if(r.error)return $('#aerr').textContent=r.error.message;
+  if(!r.data.session)$('#aerr').textContent='Account created. Ask the estate office to approve it, then sign in.';
+});
+$('#so').addEventListener('click',()=>sb.auth.signOut());
+$('#recheck').addEventListener('click',()=>start());
+
+async function start(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){me=null;$('#so').hidden=true;$('#who').textContent='Residents make a code. Guards check it at the gate.';setViews(['login']);return}
+  $('#so').hidden=false;
+  const {data,error}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
+  if(error){msg('Could not load your account: '+error.message);return}
+  me=data;
+  $('#who').textContent=me.full_name+(me.house?' · '+me.house:'')+' · '+({resident:'Resident',guard:'Guard',admin:'Admin',pending:'Awaiting approval',disabled:'Disabled'}[me.role]||me.role);
+  setViews({resident:['resident','log'],guard:['gate','log'],admin:['gate','resident','log','people']}[me.role]||['pending']);
+}
+sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')start()});
+start();
+
+/* ---------- Gate ---------- */
+let code='',current=null;
+$('#keys').innerHTML=['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k=>`<button type="button" data-k="${k}">${k}</button>`).join('');
+const draw=()=>{$('#disp').textContent=(code+'------').slice(0,6)};
+function key(k){if(k==='C')code='';else if(k==='⌫')code=code.slice(0,-1);else if(code.length<6)code+=k;draw()}
+$('#keys').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(b)key(b.dataset.k)});
+addEventListener('keydown',e=>{if($('[data-v=gate]').hidden||e.target.matches('input'))return;
+  if(/^\d$/.test(e.key))key(e.key);else if(e.key==='Backspace')key('⌫');else if(e.key==='Enter')check()});
+$('#chk').addEventListener('click',()=>check());
+function result(kind,head,body){const o=$('#out');o.className='result '+kind;o.innerHTML=`<div class="verdict">${esc(head)}</div>${body}`}
+const info=p=>`<div class="dest">${esc(p.house)}</div><dl><dt>Visitor</dt><dd>${esc(p.visitor)}</dd><dt>Resident</dt><dd>${esc(p.resident)}</dd><dt>Vehicle</dt><dd>${esc(p.vehicle||'On foot')}</dd><dt>Valid</dt><dd>${esc(fmt(p.valid_from))} – ${esc(fmt(p.valid_to))}</dd><dt>Type</dt><dd>${p.multi?'Multiple entries':'Single entry'}</dd></dl>`;
+async function check(){
+  if(code.length!==6)return result('bad','Enter 6 digits','<p>Gate codes are six digits long.</p>');
+  const c=code;code='';draw();$('#chk').disabled=true;
+  const {data,error}=await sb.rpc('check_code',{p_code:c});$('#chk').disabled=false;current=null;
+  if(error)return result('bad','Could not check','<p>No connection or not allowed. Use the paper register and try again.</p><p class="small">'+esc(error.message)+'</p>');
+  if(!data.pass)return result('bad',data.status,`<p>${esc(data.reason)}</p><p class="small">Code entered: ${esc(c)}</p>`);
+  if(!data.ok)return result('bad',data.status,info(data.pass));
+  current=data.pass;
+  result('ok','Code valid',info(data.pass)+`<div class="btns"><button class="ok" data-act="in">Let in</button><button class="alt" data-act="away">Turn away</button></div>`);
+}
+async function loadOnsite(){if(!me||!['guard','admin'].includes(me.role))return;
+  const {data,error}=await sb.from('passes').select('id,visitor,vehicle,house,in_at').eq('inside',true).order('in_at',{ascending:false});
+  if(error)return msg(error.message);
+  $('#onsite').innerHTML=data.length?data.map(p=>`<div class="card"><div><b>${esc(p.visitor)}</b> → ${esc(p.house)}<br><span class="small">${esc(p.vehicle||'On foot')} · in since ${esc(fmt(p.in_at))}</span></div><button class="alt" data-act="out" data-id="${esc(p.id)}">Sign out</button></div>`).join(''):'<p class="small">Nobody is signed in right now.</p>'}
+setInterval(()=>{if(!document.hidden&&!$('[data-v=gate]').hidden)loadOnsite()},30000);
+
+/* ---------- Resident ---------- */
+const now=new Date();$('#dt').value=dstr(now);$('#tf').value=tstr(now);$('#tt').value=tstr(new Date(+now+4*3600e3));
+let made=null;
+const text=p=>`Hi ${p.visitor}, your gate code for ${ESTATE_NAME} is ${p.code}. Valid ${fmt(p.valid_from)} to ${fmt(p.valid_to)}${p.multi?'':', one entry'}. Show it to security at the gate. Visiting: ${p.house}.`;
+$('#pf').addEventListener('submit',async e=>{e.preventDefault();$('#perr').textContent='';
+  const [y,m,d]=$('#dt').value.split('-').map(Number),[fh,fm]=$('#tf').value.split(':').map(Number),[th,tm]=$('#tt').value.split(':').map(Number);
+  const from=new Date(y,m-1,d,fh,fm);let to=new Date(y,m-1,d,th,tm);if(to<=from)to=new Date(+to+86400e3);
+  $('#pbtn').disabled=true;
+  const {data,error}=await sb.rpc('create_pass',{p_visitor:$('#vis').value,p_vehicle:$('#veh').value,p_from:from.toISOString(),p_to:to.toISOString(),p_multi:$('#multi').checked});
+  $('#pbtn').disabled=false;
+  if(error)return $('#perr').textContent=error.message;
+  made=data;$('#vis').value='';$('#veh').value='';$('#multi').checked=false;
+  const el=$('#made');el.hidden=false;
+  el.innerHTML=`<div class="small" style="color:#cfe3d8">Code for ${esc(made.visitor)}</div><div class="code">${esc(made.code)}</div><p>${esc(text(made))}</p><div class="btns"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(text(made))}" target="_blank" rel="noopener">Send on WhatsApp</a><button class="ok" data-act="copy">Copy message</button></div><p id="cp" class="small" style="color:#cfe3d8"></p>`;
+  el.scrollIntoView({block:'nearest'});loadMine()});
+function state(p){const n=Date.now();
+  if(p.status==='cancelled')return['Cancelled','no'];if(p.inside)return['On site','on'];
+  if(n>new Date(p.valid_to))return['Expired','no'];if(!p.multi&&p.entries>0)return['Used',''];
+  if(n<new Date(p.valid_from))return['Upcoming',''];return['Active','on']}
+async function loadMine(){if(!me)return;
+  const {data,error}=await sb.from('passes').select('*').eq('resident_id',me.id).order('created_at',{ascending:false}).limit(40);
+  if(error)return msg(error.message);
+  $('#mine').innerHTML=data.length?data.map(p=>{const [t,c]=state(p);return `<div class="card"><div><b>${esc(p.code)}</b> · ${esc(p.visitor)} <span class="chip ${c}">${t}</span><br><span class="small">${esc(fmt(p.valid_from))} – ${esc(fmt(p.valid_to))}${p.vehicle?' · '+esc(p.vehicle):''}</span></div>${['Active','Upcoming'].includes(t)?`<button class="alt" data-act="cancel" data-id="${esc(p.id)}">Cancel</button>`:''}</div>`}).join(''):'<p class="small">No passes yet.</p>'}
+
+/* ---------- Log ---------- */
+const lbl={in:'Let in',out:'Signed out',denied:'Refused'};let logRows=[];
+async function loadLog(){const {data,error}=await sb.from('gate_log').select('*').order('at',{ascending:false}).limit(300);if(error)return msg(error.message);logRows=data;renderLog()}
+function renderLog(){const q=$('#q').value.trim().toLowerCase();
+  const r=logRows.filter(v=>!q||[v.visitor,v.house,v.vehicle,v.code].join(' ').toLowerCase().includes(q));
+  $('#logb').innerHTML=r.length?r.map(v=>`<tr><td data-l="Time">${esc(fmt(v.at))}</td><td data-l="Event"><span class="chip ${v.kind==='in'?'on':v.kind==='denied'?'no':''}">${esc(lbl[v.kind]||v.kind)}</span>${v.reason?' <span class="small">'+esc(v.reason)+'</span>':''}</td><td data-l="Visitor">${esc(v.visitor||'—')}${v.vehicle?'<br><span class="small">'+esc(v.vehicle)+'</span>':''}</td><td data-l="Going to">${esc(v.house||'—')}</td><td data-l="Code">${esc(v.code)}</td></tr>`).join(''):'<tr><td colspan="5" class="small">Nothing logged yet.</td></tr>'}
+$('#q').addEventListener('input',renderLog);
+
+/* ---------- People (admin) ---------- */
+let people=[];
+async function loadPeople(){const {data,error}=await sb.from('profiles').select('*').order('created_at',{ascending:false});if(error)return msg(error.message);people=data;renderPeople()}
+const roles=['pending','resident','guard','admin','disabled'];
+function renderPeople(){const q=$('#pq').value.trim().toLowerCase();
+  const r=people.filter(p=>!q||(p.full_name+' '+(p.house||'')).toLowerCase().includes(q)).sort((a,b)=>(a.role==='pending')===(b.role==='pending')?0:a.role==='pending'?-1:1);
+  $('#plist').innerHTML=r.map(p=>`<div class="person" data-id="${esc(p.id)}"><label>Name<input data-f="full_name" value="${esc(p.full_name)}"></label><label>Address<input data-f="house" value="${esc(p.house||'')}"></label><label>Role<select data-f="role">${roles.map(x=>`<option ${x===p.role?'selected':''}>${x}</option>`).join('')}</select></label><button data-act="save">Save</button></div>`).join('')||'<p class="small">Nobody yet.</p>'}
+$('#pq').addEventListener('input',renderPeople);
+
+/* ---------- Buttons ---------- */
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;b.disabled=true;let r;
+  if(a==='in'&&current){const p=current;current=null;r=await sb.rpc('admit',{p_id:p.id});
+    if(r.error)result('bad','Not let in','<p>'+esc(r.error.message)+'</p>');else result('ok','Let in',`<p><b>${esc(p.visitor)}</b> is on the way to <b>${esc(p.house)}</b>.</p>`);loadOnsite()}
+  else if(a==='away'&&current){const p=current;current=null;r=await sb.rpc('turn_away',{p_id:p.id});result('bad','Turned away',r.error?'<p>'+esc(r.error.message)+'</p>':'<p>Logged.</p>')}
+  else if(a==='out'){r=await sb.rpc('sign_out',{p_id:b.dataset.id});if(r.error)msg(r.error.message);loadOnsite()}
+  else if(a==='cancel'){r=await sb.rpc('cancel_pass',{p_id:b.dataset.id});if(r.error)msg(r.error.message);loadMine()}
+  else if(a==='copy'&&made){try{await navigator.clipboard.writeText(text(made));$('#cp').textContent='Copied.'}catch(er){$('#cp').textContent='Copy blocked. Select the message above instead.'}}
+  else if(a==='save'){const row=b.closest('.person'),u={};for(const f of row.querySelectorAll('[data-f]'))u[f.dataset.f]=f.value.trim()||null;
+    if(!u.full_name)u.full_name='';r=await sb.from('profiles').update(u).eq('id',row.dataset.id);
+    b.textContent=r.error?'Failed':'Saved';if(r.error)msg(r.error.message);setTimeout(()=>{b.textContent='Save'},1500)}
+  b.disabled=false});
+}
+</script>
+</body>
+</html>
