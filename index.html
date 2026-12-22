@@ -230,7 +230,7 @@ setInterval(()=>{if(!document.hidden&&!$('[data-v=gate]').hidden)loadOnsite()},3
 
 /* ---------- Resident ---------- */
 const now=new Date();$('#dt').value=dstr(now);$('#tf').value=tstr(now);$('#tt').value=tstr(new Date(+now+4*3600e3));
-let made=null;
+let made=null,mineRows=[];
 const text=p=>`Hi ${p.visitor}, your gate code for ${ESTATE_NAME} is ${p.code}. Valid ${fmt(p.valid_from)} to ${fmt(p.valid_to)}${p.multi?'':', one entry'}. Show it to security at the gate. Visiting: ${p.house}.`;
 $('#pf').addEventListener('submit',async e=>{e.preventDefault();$('#perr').textContent='';
   const [y,m,d]=$('#dt').value.split('-').map(Number),[fh,fm]=$('#tf').value.split(':').map(Number),[th,tm]=$('#tt').value.split(':').map(Number);
@@ -239,10 +239,10 @@ $('#pf').addEventListener('submit',async e=>{e.preventDefault();$('#perr').textC
   const {data,error}=await sb.rpc('create_pass',{p_visitor:$('#vis').value,p_vehicle:$('#veh').value,p_from:from.toISOString(),p_to:to.toISOString(),p_multi:$('#multi').checked});
   $('#pbtn').disabled=false;
   if(error)return $('#perr').textContent=error.message;
-  made=data;$('#vis').value='';$('#veh').value='';$('#multi').checked=false;
-  const el=$('#made');el.hidden=false;
-  el.innerHTML=`<div class="small" style="color:#cfe3d8">Code for ${esc(made.visitor)}</div><div class="code">${esc(made.code)}</div><p>${esc(text(made))}</p><div class="btns"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(text(made))}" target="_blank" rel="noopener">Send on WhatsApp</a><button class="ok" data-act="copy">Copy message</button></div><p id="cp" class="small" style="color:#cfe3d8"></p>`;
-  el.scrollIntoView({block:'nearest'});loadMine()});
+  made=data;$('#vis').value='';$('#veh').value='';$('#multi').checked=false;showMade();loadMine()});
+function showMade(){const el=$('#made'),t=encodeURIComponent(text(made));el.hidden=false;
+  el.innerHTML=`<div class="small" style="color:#cfe3d8">Code for ${esc(made.visitor)}</div><div class="code">${esc(made.code)}</div><p>${esc(text(made))}</p><div class="btns"><button class="ok" data-act="share">Share…</button><a class="wa" href="https://wa.me/?text=${t}" target="_blank" rel="noopener">WhatsApp</a><a class="wa" href="sms:?&body=${t}">SMS</a><button class="alt" style="color:#fff;border-color:#3b6e5b" data-act="copy">Copy</button></div><p id="cp" class="small" style="color:#cfe3d8"></p>`;
+  el.scrollIntoView({block:'nearest'})}
 function state(p){const n=Date.now();
   if(p.status==='cancelled')return['Cancelled','no'];if(p.inside)return['On site','on'];
   if(n>new Date(p.valid_to))return['Expired','no'];if(!p.multi&&p.entries>0)return['Used',''];
@@ -250,7 +250,7 @@ function state(p){const n=Date.now();
 async function loadMine(){if(!me)return;
   const {data,error}=await sb.from('passes').select('*').eq('resident_id',me.id).order('created_at',{ascending:false}).limit(40);
   if(error)return msg(error.message);
-  $('#mine').innerHTML=data.length?data.map(p=>{const [t,c]=state(p);return `<div class="card"><div><b>${esc(p.code)}</b> · ${esc(p.visitor)} <span class="chip ${c}">${t}</span><br><span class="small">${esc(fmt(p.valid_from))} – ${esc(fmt(p.valid_to))}${p.vehicle?' · '+esc(p.vehicle):''}</span></div>${['Active','Upcoming'].includes(t)?`<button class="alt" data-act="cancel" data-id="${esc(p.id)}">Cancel</button>`:''}</div>`}).join(''):'<p class="small">No passes yet.</p>'}
+  mineRows=data;$('#mine').innerHTML=data.length?data.map(p=>{const [t,c]=state(p);return `<div class="card"><div><b>${esc(p.code)}</b> · ${esc(p.visitor)} <span class="chip ${c}">${t}</span><br><span class="small">${esc(fmt(p.valid_from))} – ${esc(fmt(p.valid_to))}${p.vehicle?' · '+esc(p.vehicle):''}</span></div>${['Active','Upcoming'].includes(t)?`<div class="btns"><button class="ok" data-act="reshare" data-id="${esc(p.id)}">Share</button><button class="alt" data-act="cancel" data-id="${esc(p.id)}">Cancel</button></div>`:''}</div>`}).join(''):'<p class="small">No passes yet.</p>'}
 
 /* ---------- Log ---------- */
 const lbl={in:'Let in',out:'Signed out',denied:'Refused'};let logRows=[];
@@ -277,6 +277,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   else if(a==='out'){r=await sb.rpc('sign_out',{p_id:b.dataset.id});if(r.error)msg(r.error.message);loadOnsite()}
   else if(a==='cancel'){r=await sb.rpc('cancel_pass',{p_id:b.dataset.id});if(r.error)msg(r.error.message);loadMine()}
   else if(a==='copy'&&made){try{await navigator.clipboard.writeText(text(made));$('#cp').textContent='Copied.'}catch(er){$('#cp').textContent='Copy blocked. Select the message above instead.'}}
+  else if(a==='share'&&made){if(navigator.share){try{await navigator.share({text:text(made)})}catch(er){}}else{try{await navigator.clipboard.writeText(text(made));$('#cp').textContent='This browser cannot share, so the message was copied instead.'}catch(er){}}}
+  else if(a==='reshare'){const p=mineRows.find(x=>x.id===b.dataset.id);if(p){made=p;showMade()}}
   else if(a==='save'){const row=b.closest('.person'),u={};for(const f of row.querySelectorAll('[data-f]'))u[f.dataset.f]=f.value.trim()||null;
     if(!u.full_name)u.full_name='';r=await sb.from('profiles').update(u).eq('id',row.dataset.id);
     b.textContent=r.error?'Failed':'Saved';if(r.error)msg(r.error.message);setTimeout(()=>{b.textContent='Save'},1500)}
