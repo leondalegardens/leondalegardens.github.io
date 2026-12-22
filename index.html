@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0f3d2e">
-<title>Visitor gate pass</title>
+<title>Leondale Gardens Access Management</title><meta property="og:title" content="Leondale Gardens Access Management"><meta property="og:description" content="Register as a resident, create visitor gate codes and manage access to Leondale Gardens."><meta property="og:type" content="website"><meta name="description" content="Leondale Gardens visitor access management for residents and security.">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3f6f2,#0a1510);--ink:light-dark(#0f1f18,#e6efe8);--mute:light-dark(#566a60,#9fb3a8);--panel:light-dark(#fff,#12221a);--line:light-dark(#d5ded8,#223a2e);--g:#0f3d2e;--acc:#ff5a1f;--ok:#0f9d58;--bad:#d7263d}
@@ -219,7 +219,7 @@ const dstr=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const tstr=d=>pad(d.getHours())+':'+pad(d.getMinutes());
 const fmt=v=>{const d=new Date(v);return d.toLocaleDateString('en-ZA',{day:'numeric',month:'short'})+' '+tstr(d)};
 const msg=t=>{$('#msg').textContent=t||''};
-$('#estate').textContent=ESTATE_NAME;document.title=ESTATE_NAME;
+$('#estate').textContent=ESTATE_NAME;document.title=ESTATE_NAME+' Access Management';
 
 if(SUPABASE_URL.includes('YOUR-PROJECT')||!window.supabase){msg('Setup needed: put your Supabase URL and anon key in the SETTINGS lines of index.html.');throw new Error('not configured')}
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
