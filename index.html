@@ -145,7 +145,7 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 
 <section data-v="people" hidden>
 <h3>People</h3>
-<p class="small">Approve new sign-ups after checking their address. Set guards' role to Guard. Disabled accounts can't sign in to anything.</p>
+<p class="small">Approve new sign-ups after checking their address. Set guards' role to Guard. Disabled accounts can't sign in to anything. Only the master admin can add or remove admins.</p>
 <input id="pq" class="search" type="search" placeholder="Search name or address">
 <div id="plist"></div>
 </section>
@@ -258,7 +258,7 @@ async function start(){
   const {data,error}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
   if(error){msg('Could not load your account: '+error.message);return}
   me=data;
-  $('#who').textContent=me.full_name+(me.house?' · '+me.house:'')+' · '+({resident:'Resident',guard:'Guard',admin:'Admin',pending:'Awaiting approval',disabled:'Disabled'}[me.role]||me.role);
+  $('#who').textContent=me.full_name+(me.house?' · '+me.house:'')+' · '+(me.is_master?'Master admin':({resident:'Resident',guard:'Guard',admin:'Admin',pending:'Awaiting approval',disabled:'Disabled'}[me.role]||me.role));
   setViews({resident:['resident','log'],guard:['gate','log'],admin:['gate','resident','log','people']}[me.role]||['pending']);
 }
 sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')start()});
@@ -390,7 +390,8 @@ async function loadPeople(){const {data,error}=await sb.from('profiles').select(
 const roles=['pending','resident','guard','admin','disabled'];
 function renderPeople(){const q=$('#pq').value.trim().toLowerCase();
   const r=people.filter(p=>!q||(p.full_name+' '+(p.house||'')).toLowerCase().includes(q)).sort((a,b)=>(a.role==='pending')===(b.role==='pending')?0:a.role==='pending'?-1:1);
-  $('#plist').innerHTML=r.map(p=>`<div class="person" data-id="${esc(p.id)}"><label>Name<input data-f="full_name" value="${esc(p.full_name)}"></label><label>Address<input data-f="house" value="${esc(p.house||'')}"></label><label>Role<select data-f="role">${roles.map(x=>`<option ${x===p.role?'selected':''}>${x}</option>`).join('')}</select></label><button data-act="save">Save</button></div>`).join('')||'<p class="small">Nobody yet.</p>'}
+  $('#plist').innerHTML=r.map(p=>{const lock=p.is_master?!me.is_master:(p.role==='admin'&&!me.is_master),dis=lock?' disabled':'',opts=roles.filter(x=>me.is_master||x!=='admin'||x===p.role);
+    return `<div class="person" data-id="${esc(p.id)}"><label>Name<input data-f="full_name" value="${esc(p.full_name)}"${dis}></label><label>Address<input data-f="house" value="${esc(p.house||'')}"${dis}></label><label>Role${p.is_master?'<input value="master admin" disabled>':`<select data-f="role"${dis}>${opts.map(x=>`<option ${x===p.role?'selected':''}>${x}</option>`).join('')}</select>`}</label><button data-act="save"${dis}>Save</button></div>`}).join('')||'<p class="small">Nobody yet.</p>'}
 $('#pq').addEventListener('input',renderPeople);
 
 /* ---------- Buttons ---------- */
