@@ -72,6 +72,7 @@ th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vert
 #scan p{margin:0;text-align:center}
 .scanbox{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px}
 .scanbox b{display:block}.warn{color:var(--bad);font-weight:600}
+.mform{display:grid;gap:8px;margin-top:6px}.mform label{font-size:14px}
 </style>
 </head>
 <body>
@@ -263,7 +264,7 @@ sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')start()}
 start();
 
 /* ---------- Gate ---------- */
-let code='',current=null,scanned={};
+let code='',current=null,scanned={},drive=false,typing={d:false,v:false};
 $('#keys').innerHTML=['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k=>`<button type="button" data-k="${k}">${k}</button>`).join('');
 const draw=()=>{$('#disp').textContent=(code+'------').slice(0,6)};
 function key(k){if(k==='C')code='';else if(k==='⌫')code=code.slice(0,-1);else if(code.length<6)code+=k;draw()}
@@ -280,17 +281,34 @@ async function check(){
   if(error)return result('bad','Could not check','<p>No connection or not allowed. Use the paper register and try again.</p><p class="small">'+esc(error.message)+'</p>');
   if(!data.pass)return result('bad',data.status,`<p>${esc(data.reason)}</p><p class="small">Code entered: ${esc(c)}</p>`);
   if(!data.ok)return result('bad',data.status,info(data.pass));
-  current=data.pass;showValid();
+  current=data.pass;drive=!!current.vehicle;typing={d:false,v:false};showValid();
 }
 const today=()=>dstr(new Date());
 const plateKey=s=>(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-function scanHtml(){const d=scanned.driver,v=scanned.vehicle,p=current;let h='';
-  if(d)h+=`<div class="scanbox"><span class="small">Driver's licence</span><b>${esc(d.name)}</b>ID ${esc(d.id)} · valid until ${esc(d.expiry||'?')}${d.expiry&&d.expiry<today()?'<div class="warn">Licence has expired</div>':''}</div>`;
-  if(v)h+=`<div class="scanbox"><span class="small">Licence disc</span><b>${esc(v.plate)}</b>${esc([v.colour,v.make,v.model].filter(Boolean).join(' '))} · disc expires ${esc(v.expiry||'?')}${v.expiry&&v.expiry<today()?'<div class="warn">Licence disc has expired</div>':''}${p&&p.vehicle&&v.plate&&plateKey(p.vehicle)!==plateKey(v.plate)?`<div class="warn">Plate differs from the pass (${esc(p.vehicle)})</div>`:''}</div>`;
-  return h}
-function showValid(){const p=current;const car=!!p.vehicle;
-  result('ok','Code valid',info(p)+scanHtml()+(car&&!(scanned.driver&&scanned.vehicle)?'<p class="small">Visitor is driving: scan the driver\'s licence and the licence disc.</p>':'')+
-   `<div class="btns"><button class="alt" data-act="scan" data-k="licence">${scanned.driver?'Rescan':'Scan'} licence</button><button class="alt" data-act="scan" data-k="disc">${scanned.vehicle?'Rescan':'Scan'} disc</button></div><div class="btns" style="margin-top:10px"><button class="ok" data-act="in">Let in</button><button class="alt" data-act="away">Turn away</button></div>`)}
+const field=(o,k,label,type,extra)=>`<label>${label}<input data-m="${o}.${k}" type="${type||'text'}" value="${esc((scanned[o]||{})[k]||'')}" ${extra||''}></label>`;
+function showValid(){const p=current,d=scanned.driver,v=scanned.vehicle;let h=info(p);
+  h+=`<div class="btns" style="margin-bottom:12px"><button class="${drive?'ok':'alt'}" data-act="drive" data-k="1">Driving in</button><button class="${drive?'alt':'ok'}" data-act="drive" data-k="0">On foot</button></div>`;
+  if(drive){
+    h+=`<div class="scanbox"><span class="small">Driver's licence${d&&d.src==='typed'?' (typed in)':''}</span>`+
+      (typing.d?`<div class="mform">${field('driver','name','Full name')}${field('driver','id','ID or licence number')}${field('driver','expiry','Licence expiry date (if readable)','date')}</div>`:
+       d?`<b>${esc(d.name)}</b>ID ${esc(d.id)} · valid until ${esc(d.expiry||'?')}${d.expiry&&d.expiry<today()?'<div class="warn">Licence has expired</div>':''}`:'<div class="warn">Not captured yet</div>')+
+      `<div class="btns" style="margin-top:8px"><button class="alt" data-act="scan" data-k="licence">${d&&d.src==='scan'?'Rescan':'Scan'}</button>${typing.d?'':'<button class="alt" data-act="type" data-k="d">Type in</button>'}</div></div>`;
+    h+=`<div class="scanbox"><span class="small">Licence disc${v&&v.src==='typed'?' (typed in)':''}</span>`+
+      (typing.v?`<div class="mform">${field('vehicle','plate','Number plate','text','autocapitalize="characters"')}${field('vehicle','colour','Colour')}${field('vehicle','make','Make')}${field('vehicle','model','Model')}${field('vehicle','expiry','Disc expiry date (if readable)','date')}</div>`:
+       v?`<b>${esc(v.plate)}</b>${esc([v.colour,v.make,v.model].filter(Boolean).join(' '))} · disc expires ${esc(v.expiry||'?')}${v.expiry&&v.expiry<today()?'<div class="warn">Licence disc has expired</div>':''}`:'<div class="warn">Not captured yet</div>')+
+      (v&&p.vehicle&&v.plate&&plateKey(p.vehicle)!==plateKey(v.plate)?`<div class="warn">Plate differs from the pass (${esc(p.vehicle)})</div>`:'')+
+      `<div class="btns" style="margin-top:8px"><button class="alt" data-act="scan" data-k="disc">${v&&v.src==='scan'?'Rescan':'Scan'}</button>${typing.v?'':'<button class="alt" data-act="type" data-k="v">Type in</button>'}</div></div>`;
+  }
+  h+=`<p class="err" id="gerr"></p><div class="btns"><button class="ok" data-act="in">Let in</button><button class="alt" data-act="away">Turn away</button></div>`;
+  result('ok','Code valid',h)}
+document.addEventListener('input',e=>{const m=e.target.dataset&&e.target.dataset.m;if(!m)return;const [o,k]=m.split('.');
+  if(!scanned[o])scanned[o]={src:'typed'};scanned[o][k]=e.target.value});
+function entryData(){if(!drive)return{data:{on_foot:true}};
+  const t=x=>(x||'').trim(),d=scanned.driver||{},v=scanned.vehicle||{},miss=[];
+  if(!t(d.name)||t(d.id).length<5)miss.push("the driver's name and ID or licence number");
+  if(!t(v.plate))miss.push('the number plate');
+  if(miss.length)return{error:'Still needed: '+miss.join(' and ')+'. Scan, or tap Type in.'};
+  return{data:{driver:{...d,name:t(d.name),id:t(d.id)},vehicle:{...v,plate:t(v.plate).toUpperCase()}}}}
 
 /* ---------- Barcode scanner ---------- */
 let ZXP=null,stream=null,loop=null,scanFor='';
@@ -300,8 +318,8 @@ function decodeCanvas(Z,cv){const w=cv.width,h=cv.height,px=cv.getContext('2d',{
   const bmp=new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(lum,w,h)));
   return new Z.PDF417Reader().decode(bmp,new Map([[Z.DecodeHintType.TRY_HARDER,true]])).getText()}
 function gotText(t){let r;try{r=SADOC.fromText(t)}catch(e){$('#scanS').textContent=e.message+'. Try again.';return false}
-  if(r.kind==='licence')scanned.driver={name:r.name,id:r.id,licenceNo:r.licenceNo,codes:r.codes,expiry:r.expiry};
-  else scanned.vehicle={plate:r.plate,make:r.make,model:r.model,colour:r.colour,desc:r.desc,expiry:r.expiry};
+  if(r.kind==='licence'){scanned.driver={src:'scan',name:r.name,id:r.id,licenceNo:r.licenceNo,codes:r.codes,expiry:r.expiry};typing.d=false}
+  else{scanned.vehicle={src:'scan',plate:r.plate,make:r.make,model:r.model,colour:r.colour,desc:r.desc,expiry:r.expiry};typing.v=false}
   closeScan();if(current)showValid();return true}
 async function openScan(kind){scanFor=kind;$('#scanT').textContent=kind==='licence'?"Scan driver's licence (back)":'Scan licence disc';
   $('#scanS').textContent='Starting camera…';$('#scan').hidden=false;
@@ -359,7 +377,7 @@ const lbl={in:'Let in',out:'Signed out',denied:'Refused'};let logRows=[];
 async function loadLog(){const {data,error}=await sb.from('gate_log').select('*').order('at',{ascending:false}).limit(300);if(error)return msg(error.message);logRows=data;renderLog()}
 function renderLog(){const q=$('#q').value.trim().toLowerCase();
   const r=logRows.filter(v=>!q||[v.visitor,v.house,v.vehicle,v.code].join(' ').toLowerCase().includes(q));
-  $('#logb').innerHTML=r.length?r.map(v=>`<tr><td data-l="Time">${esc(fmt(v.at))}</td><td data-l="Event"><span class="chip ${v.kind==='in'?'on':v.kind==='denied'?'no':''}">${esc(lbl[v.kind]||v.kind)}</span>${v.reason?' <span class="small">'+esc(v.reason)+'</span>':''}</td><td data-l="Visitor">${esc(v.visitor||'—')}${v.vehicle?'<br><span class="small">'+esc(v.vehicle)+'</span>':''}${v.scan&&v.scan.driver?'<br><span class="small">Driver: '+esc(v.scan.driver.name)+' · ID '+esc(v.scan.driver.id)+'</span>':''}${v.scan&&v.scan.vehicle?'<br><span class="small">'+esc([v.scan.vehicle.colour,v.scan.vehicle.make,v.scan.vehicle.model].filter(Boolean).join(' '))+' · disc '+esc(v.scan.vehicle.expiry)+'</span>':''}</td><td data-l="Going to">${esc(v.house||'—')}</td><td data-l="Code">${esc(v.code)}</td></tr>`).join(''):'<tr><td colspan="5" class="small">Nothing logged yet.</td></tr>'}
+  $('#logb').innerHTML=r.length?r.map(v=>`<tr><td data-l="Time">${esc(fmt(v.at))}</td><td data-l="Event"><span class="chip ${v.kind==='in'?'on':v.kind==='denied'?'no':''}">${esc(lbl[v.kind]||v.kind)}</span>${v.reason?' <span class="small">'+esc(v.reason)+'</span>':''}</td><td data-l="Visitor">${esc(v.visitor||'—')}${v.vehicle?'<br><span class="small">'+esc(v.vehicle)+'</span>':''}${v.scan&&v.scan.on_foot?'<br><span class="small">On foot</span>':''}${v.scan&&v.scan.driver?'<br><span class="small">Driver: '+esc(v.scan.driver.name)+' · ID '+esc(v.scan.driver.id)+(v.scan.driver.src==='typed'?' (typed)':'')+'</span>':''}${v.scan&&v.scan.vehicle?'<br><span class="small">'+esc([v.scan.vehicle.colour,v.scan.vehicle.make,v.scan.vehicle.model].filter(Boolean).join(' '))+(v.scan.vehicle.expiry?' · disc '+esc(v.scan.vehicle.expiry):'')+(v.scan.vehicle.src==='typed'?' (typed)':'')+'</span>':''}</td><td data-l="Going to">${esc(v.house||'—')}</td><td data-l="Code">${esc(v.code)}</td></tr>`).join(''):'<tr><td colspan="5" class="small">Nothing logged yet.</td></tr>'}
 $('#q').addEventListener('input',renderLog);
 
 /* ---------- People (admin) ---------- */
@@ -374,7 +392,10 @@ $('#pq').addEventListener('input',renderPeople);
 /* ---------- Buttons ---------- */
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;b.disabled=true;let r;
   if(a==='scan'){b.disabled=false;openScan(b.dataset.k);return}
-  if(a==='in'&&current){const p=current;current=null;const sc=(scanned.driver||scanned.vehicle)?scanned:null;scanned={};r=await sb.rpc('admit',{p_id:p.id,p_scan:sc});
+  if(a==='drive'){b.disabled=false;drive=b.dataset.k==='1';showValid();return}
+  if(a==='type'){b.disabled=false;const o=b.dataset.k==='d'?'driver':'vehicle';typing[b.dataset.k]=true;if(!scanned[o]||scanned[o].src!=='typed')scanned[o]={src:'typed'};showValid();const i=$(`[data-m^="${o}."]`);if(i)i.focus();return}
+  if(a==='in'&&current){const en=entryData();if(en.error){$('#gerr').textContent=en.error;b.disabled=false;return}
+    const p=current;current=null;scanned={};r=await sb.rpc('admit',{p_id:p.id,p_scan:en.data});
     if(r.error)result('bad','Not let in','<p>'+esc(r.error.message)+'</p>');else result('ok','Let in',`<p><b>${esc(p.visitor)}</b> is on the way to <b>${esc(p.house)}</b>.</p>`);loadOnsite()}
   else if(a==='away'&&current){const p=current;current=null;r=await sb.rpc('turn_away',{p_id:p.id});result('bad','Turned away',r.error?'<p>'+esc(r.error.message)+'</p>':'<p>Logged.</p>')}
   else if(a==='out'){r=await sb.rpc('sign_out',{p_id:b.dataset.id});if(r.error)msg(r.error.message);loadOnsite()}
